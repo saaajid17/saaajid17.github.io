@@ -1,0 +1,1958 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no,viewport-fit=cover">
+<title>Calcross – Daily Math Crossword</title>
+<meta name="description" content="Free daily math crossword. Fill the blanks so every equation works, read left to right.">
+<meta property="og:title" content="Calcross – Daily Math Crossword">
+<meta property="og:description" content="Can you make every equation work? A new puzzle daily.">
+<!-- PWA / Store packaging -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#5B5BD6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Calcross">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+/* ============================================================
+   DESIGN TOKENS
+   ============================================================ */
+:root {
+  --bg:       #EEEFFE;
+  --surface:  #FFFFFF;
+  --pri:      #5B5BD6;
+  --pri-lt:   #EEEFFE;
+  --suc:      #15803D;
+  --suc-lt:   #DCFCE7;
+  --suc-bd:   #22C55E;
+  --text:     #1E1B4B;
+  --text-m:   #5B6475;
+  --bd:       #D1D5F8;
+  --c-giv:    #E8E8FF;
+  --c-blk:    #FFFFFF;
+  --c-usr:    #EDE9FE;
+  --c-op:     #F3F4FF;
+  --on-pri:   #FFFFFF;      /* text on the primary colour */
+  --usr-fg:   #5B5BD6;      /* player-filled numbers */
+  --ad-h:     0px;          /* banner height reserved at the bottom (set from JS) */
+}
+.dark {
+  --bg:       #0F0F1A;
+  --surface:  #1A1B30;
+  --pri:      #7C75FF;
+  --pri-lt:   #252660;
+  --suc:      #4ADE80;
+  --suc-lt:   #14532D;
+  --suc-bd:   #22C55E;
+  --text:     #E8E8FF;
+  --text-m:   #9AA1B8;
+  --bd:       #2E2F55;
+  --c-giv:    #252660;
+  --c-blk:    #1E1F35;
+  --c-usr:    #2D2F55;
+  --c-op:     #191A30;
+  --on-pri:   #0F0F1A;
+  --usr-fg:   #B4AFFF;      /* player-filled numbers: >= 4.5:1 on --c-usr */
+}
+
+/* ============================================================
+   RESET & SHELL
+   ============================================================ */
+*,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+html,body {
+  height:100%; overflow:hidden;
+  background:var(--bg); color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  -webkit-tap-highlight-color:transparent; user-select:none;
+  transition:background .2s,color .2s;
+}
+#app {
+  display:flex; flex-direction:column; height:100%;
+  max-width:430px; margin:0 auto;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:calc(env(safe-area-inset-bottom,0px) + var(--ad-h,0px));
+}
+
+/* ============================================================
+   HUD
+   ============================================================ */
+#hud { flex-shrink:0; padding:12px 16px 0; }
+.hud-row { display:flex; align-items:center; justify-content:space-between; }
+.hud-row+.hud-row { margin-top:7px; }
+#hud-title { font-size:20px; font-weight:900; color:var(--pri); letter-spacing:-.5px; }
+#pnum { font-size:11px; color:var(--text-m); font-weight:600; }
+.hud-top { display:grid; grid-template-columns:1fr auto 1fr; }
+.hud-btns { justify-self:end; display:flex; }
+#btn-dark, #btn-info {
+  background:none; border:none; cursor:pointer;
+  color:var(--text-m); font-size:19px; line-height:1;
+  min-width:44px; min-height:44px; margin:-8px 0;
+  display:flex; align-items:center; justify-content:center;
+  touch-action:manipulation;
+}
+#btn-info { font-weight:800; font-size:20px; }
+#streak-el { font-size:13px; font-weight:700; min-height:18px; }
+#timer-el {
+  font-size:13px; font-weight:600;
+  font-variant-numeric:tabular-nums; color:var(--text-m);
+}
+#tabs { display:flex; gap:6px; margin-top:10px; }
+.tab {
+  flex:1; padding:8px 0; min-height:44px; border-radius:9px;
+  border:1.5px solid var(--bd); background:var(--surface);
+  color:var(--text-m); font-size:13px; font-weight:600;
+  cursor:pointer; touch-action:manipulation;
+  transition:background .15s,color .15s,border-color .15s;
+}
+.tab.active  { background:var(--pri); color:var(--on-pri); border-color:var(--pri); }
+.tab.done::after { content:' ✓'; color:var(--suc); }
+.tab.active.done::after { color:#a8ffc4; }
+
+/* ============================================================
+   GRID AREA
+   ============================================================ */
+#grid-wrap {
+  flex:1; min-height:0;                    /* prevents flex child overflow */
+  display:flex; align-items:center; justify-content:center;
+  overflow:hidden; padding:10px;
+}
+#puzzle-grid { display:grid; gap:3px; }
+
+/* ============================================================
+   CELLS
+   ============================================================ */
+.cell {
+  display:flex; align-items:center; justify-content:center;
+  border-radius:8px; border:2px solid var(--bd);
+  font-weight:800; line-height:1;
+  transition:background .1s,border-color .1s,color .1s;
+}
+/* Spacer — invisible but holds grid space */
+.c-s  { background:transparent!important; border:none!important; pointer-events:none; }
+/* Given number */
+.c-ng { background:var(--c-giv); color:var(--text); }
+/* Empty blank */
+.c-nb { background:var(--c-blk); color:var(--text); cursor:pointer; }
+/* Player-filled blank */
+.c-nu { background:var(--c-usr); color:var(--usr-fg); cursor:pointer; }
+/* Blank highlighted as drop target */
+.c-tgt { border-color:var(--pri)!important; box-shadow:0 0 0 3px var(--pri-lt); }
+/* Operator (circle) — per-operator colour makes + vs ÷ unambiguous at any size */
+.c-op {
+  border-radius:50%!important; background:var(--c-op);
+  border:2px solid var(--bd)!important;
+  font-size:.9em; font-weight:900; color:var(--text);
+}
+.c-op[data-op="+"] { color:#15803D; border-color:rgba(22,163,74,.45)!important; }
+.c-op[data-op="−"] { color:#B91C1C; border-color:rgba(220,38,38,.45)!important; }
+.c-op[data-op="×"] { color:#1D4ED8; border-color:rgba(37,99,235,.45)!important; }
+.c-op[data-op="÷"] { color:#B45309; border-color:rgba(217,119,6,.45)!important; }
+.dark .c-op[data-op="+"] { color:#4ADE80; border-color:rgba(74,222,128,.35)!important; }
+.dark .c-op[data-op="−"] { color:#F87171; border-color:rgba(248,113,113,.35)!important; }
+.dark .c-op[data-op="×"] { color:#60A5FA; border-color:rgba(96,165,250,.35)!important; }
+.dark .c-op[data-op="÷"] { color:#FBBF24; border-color:rgba(251,191,36,.35)!important; }
+/* Equals — solid filled primary circle, visually distinct from all operators */
+.c-eq {
+  border-radius:50%!important; background:var(--pri);
+  border:2px solid var(--pri)!important;
+  color:var(--on-pri); font-size:.9em; font-weight:900;
+}
+/* Valid equation flash */
+.c-ok {
+  background:var(--suc-lt)!important;
+  border-color:var(--suc-bd)!important;
+  border-width:3px!important;           /* shape cue: not colour alone */
+  color:var(--suc)!important;
+}
+
+/* ============================================================
+   ANIMATIONS
+   ============================================================ */
+
+/* 1 — Number placement pop-in */
+@keyframes placeBounce {
+  0%   { transform:scale(0.55); opacity:.6; }
+  55%  { transform:scale(1.14); opacity:1;  }
+  78%  { transform:scale(0.97); }
+  100% { transform:scale(1.0);  }
+}
+.anim-bounce { animation:placeBounce 250ms cubic-bezier(0.34,1.56,0.64,1) both; }
+
+/* 2 — Equation ripple wave (staggered via JS delay) */
+@keyframes eqRipple {
+  0%   { transform:scale(1);    box-shadow:0 0 0 0   rgba(34,197,94,.58); }
+  45%  { transform:scale(1.09); box-shadow:0 0 0 9px rgba(34,197,94,.0); }
+  72%  { transform:scale(0.97); }
+  100% { transform:scale(1.0);  box-shadow:0 0 0 0   rgba(34,197,94,0);  }
+}
+.anim-wave { animation:eqRipple 420ms ease-out both; }
+
+/* 3 — Solved bloom (distance-based delay set by JS) */
+@keyframes solvedBloom {
+  0%   { transform:scale(1);    box-shadow:0 0 0 0    rgba(34,197,94,.7); }
+  40%  { transform:scale(1.16); box-shadow:0 0 0 11px rgba(34,197,94,.0); }
+  68%  { transform:scale(0.95); }
+  100% { transform:scale(1.0);  box-shadow:0 0 0 0    rgba(34,197,94,0);  }
+}
+.anim-bloom { animation:solvedBloom 560ms cubic-bezier(0.34,1.56,0.64,1) both; }
+
+/* ============================================================
+   TUTORIAL SPOTLIGHT
+   ============================================================ */
+#tut.hide { display:none; }
+/* The ring uses a massive box-shadow to dim everything OUTSIDE it —
+   no extra overlay div needed, no pointer-event capture */
+#tut-ring {
+  position:fixed; pointer-events:none; z-index:55;
+  background:transparent;
+  border:2.5px solid rgba(91,91,214,0.88);
+  border-radius:14px;
+  box-shadow:0 0 0 2000px rgba(0,0,0,0.72), 0 0 0 0 rgba(91,91,214,0.5);
+  animation:tutPulse 1.6s ease-in-out infinite;
+  transition:left .4s cubic-bezier(0.34,1.2,0.64,1),
+             top .4s cubic-bezier(0.34,1.2,0.64,1),
+             width .36s ease, height .36s ease,
+             border-radius .3s ease, opacity .45s ease;
+}
+@keyframes tutPulse {
+  0%,100% { box-shadow:0 0 0 2000px rgba(0,0,0,0.72), 0 0 0 0    rgba(91,91,214,.65); }
+  50%     { box-shadow:0 0 0 2000px rgba(0,0,0,0.72), 0 0 0 12px rgba(91,91,214,0);   }
+}
+/* Fingertip pointer that bounces gently above the target */
+#tut-finger {
+  position:fixed; pointer-events:none; z-index:58;
+  font-size:26px; line-height:1;
+  transform-origin:60% 88%;
+  animation:tutTap .72s ease-in-out infinite alternate;
+  transition:left .4s cubic-bezier(0.34,1.2,0.64,1),
+             top .4s cubic-bezier(0.34,1.2,0.64,1);
+}
+@keyframes tutTap {
+  from { transform:rotate(-12deg) scale(1); }
+  to   { transform:rotate(-12deg) scale(1.16) translateY(-7px); }
+}
+
+/* ============================================================
+   NUMBER BANK
+   ============================================================ */
+#bank-wrap {
+  flex-shrink:0; padding:8px 14px 10px;
+  background:var(--surface); border-top:1.5px solid var(--bd);
+}
+#bank-lbl {
+  font-size:10px; font-weight:700; color:var(--text-m);
+  text-transform:uppercase; letter-spacing:.06em; margin-bottom:8px;
+}
+#bank { display:flex; flex-wrap:wrap; gap:7px; justify-content:center; }
+.bt {
+  min-width:50px; height:50px; border-radius:12px;
+  background:var(--pri-lt); border:2px solid var(--bd);
+  display:flex; align-items:center; justify-content:center;
+  font-size:20px; font-weight:800; color:var(--pri);
+  cursor:pointer; touch-action:manipulation;
+  transition:all .12s;
+}
+.bt.sel { background:var(--pri); color:var(--on-pri); border-color:var(--pri); transform:scale(1.1); }
+.bt.used { opacity:.22; pointer-events:none; }
+
+/* ============================================================
+   ACTION BAR
+   ============================================================ */
+#acts {
+  flex-shrink:0; display:flex; align-items:center; gap:8px;
+  padding:8px 14px 10px;
+  background:var(--surface); border-top:1.5px solid var(--bd);
+}
+#btn-undo {
+  display:flex; align-items:center; gap:6px;
+  padding:9px 18px; min-height:44px; border-radius:10px;
+  border:1.5px solid var(--bd); background:none;
+  color:var(--text-m); font-size:14px; font-weight:600;
+  cursor:pointer; touch-action:manipulation;
+}
+#btn-undo:active { opacity:.6; }
+#btn-prac {
+  display:flex; align-items:center; gap:6px; margin-left:auto;
+  padding:9px 18px; min-height:44px; border-radius:10px;
+  border:1.5px solid var(--bd); background:none;
+  color:var(--text-m); font-size:14px; font-weight:600;
+  cursor:pointer; touch-action:manipulation;
+}
+#btn-prac:active { opacity:.6; }
+#btn-prac.on { border-color:var(--pri); color:var(--pri); }
+
+/* ============================================================
+   AD BANNER
+   The banner is fixed at the very bottom. #app gets padding-bottom:50px
+   injected via JS (loadAd) so nothing is obscured underneath it.
+   In Capacitor the native AdMob view sits here; on web this is the preview slot.
+   ============================================================ */
+#ad-banner {
+  position:fixed; bottom:0; left:0; right:0; z-index:90;
+  height:50px; background:var(--surface);
+  border-top:1px solid var(--bd);
+  display:flex; align-items:center; justify-content:center;
+}
+#ad-banner.hide { display:none; }
+#ad-inner {
+  width:100%; max-width:430px; height:100%;
+  display:flex; align-items:center; justify-content:center;
+}
+#ad-lbl {
+  font-size:11px; color:var(--text-m); letter-spacing:.08em;
+  text-transform:uppercase; font-weight:600;
+  /* Dashed outline shows the slot boundary in web preview */
+  border:1.5px dashed var(--bd); border-radius:4px;
+  padding:3px 12px;
+}
+
+/* ============================================================
+   MODAL
+   ============================================================ */
+#modal {
+  position:fixed; inset:0; z-index:100;
+  background:rgba(0,0,0,.55); backdrop-filter:blur(4px);
+  display:flex; align-items:flex-end;
+}
+#modal.hide { display:none; }
+#mc {
+  width:100%; max-width:430px; margin:0 auto;
+  background:var(--surface); border-radius:24px 24px 0 0;
+  padding:32px 24px;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),24px);
+  max-height:92%; overflow-y:auto; overscroll-behavior:contain;
+}
+#mc h2 { text-align:center; font-size:26px; font-weight:900; margin-bottom:4px; }
+#mc .sub { text-align:center; color:var(--text-m); font-size:14px; margin-bottom:16px; }
+.stat-box { background:var(--bg); border-radius:12px; padding:0 16px; }
+.stat {
+  display:flex; justify-content:space-between; padding:12px 0;
+  border-bottom:1px solid var(--bd); font-size:15px;
+}
+.stat:last-child { border:none; }
+.stat b { color:var(--pri); font-weight:700; }
+.mbts { display:flex; gap:10px; margin-top:20px; }
+.mbp {
+  flex:1; padding:14px; border-radius:12px; border:none;
+  background:var(--pri); color:var(--on-pri);
+  font-size:15px; font-weight:700; cursor:pointer; touch-action:manipulation;
+}
+.mbs {
+  flex:1; padding:14px; border-radius:12px;
+  border:1.5px solid var(--bd); background:none; color:var(--text);
+  font-size:15px; font-weight:600; cursor:pointer; touch-action:manipulation;
+}
+/* ============================================================
+   HELP / INFO SHEET, LINK-BUTTONS, FOCUS, REDUCED MOTION
+   ============================================================ */
+#mc .rules { margin:8px 0 4px 20px; font-size:14px; line-height:1.45; color:var(--text); }
+#mc .rules li { margin:7px 0; }
+#mc .stat-box { margin-top:14px; }
+#mc .sec { margin-top:14px; padding-top:10px; border-top:1px solid var(--bd); text-align:center; font-size:13px; color:var(--text-m); }
+#mc .fine { margin-top:12px; text-align:center; font-size:12px; color:var(--text-m); }
+#mc .fine a { color:var(--pri); font-weight:600; }
+.lnk {
+  background:none; border:none; cursor:pointer; font:inherit; font-weight:600;
+  color:var(--pri); text-decoration:underline; min-height:44px; padding:8px 10px;
+  touch-action:manipulation;
+}
+.lnk.mut { color:var(--text-m); font-weight:500; font-size:12px; }
+button:focus-visible, .bt:focus-visible, .cell[role="button"]:focus-visible, .lnk:focus-visible, a:focus-visible {
+  outline:3px solid var(--pri); outline-offset:2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .anim-bounce, .anim-wave, .anim-bloom, #tut-ring, #tut-finger { animation:none!important; }
+  *, *::before, *::after { transition-duration:.01ms!important; }
+}
+/* Must be last — jsdom resolves by source order, specificity alone isn't enough */
+[hidden]{display:none!important;}
+#btn-prac{display:none!important}
+#btn-play{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:2px solid var(--pri);border-radius:12px;color:var(--pri);font-weight:700;font-size:14px;text-decoration:none}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div class="hud-row hud-top">
+      <span id="pnum"></span>
+      <span id="hud-title">Calcross</span>
+      <span class="hud-btns">
+        <button id="btn-info" aria-label="How to play and settings" title="How to play">?</button>
+        <button id="btn-dark" aria-label="Toggle dark mode" title="Dark mode">◑</button>
+      </span>
+    </div>
+    <div class="hud-row">
+      <span id="streak-el"></span>
+      <span id="timer-el">⏱ 0:00</span>
+    </div>
+    <div id="tabs">
+      <button class="tab" data-diff="easy">Easy</button>
+      <button class="tab" data-diff="medium">Medium</button>
+      <button class="tab" data-diff="hard">Hard</button>
+    </div>
+  </div>
+
+  <div id="grid-wrap">
+    <div id="puzzle-grid"></div>
+  </div>
+
+  <div id="bank-wrap">
+    <div id="bank-lbl">Number bank — tap a number, then tap a blank</div>
+    <div id="bank"></div>
+  </div>
+
+  <div id="acts">
+    <button id="btn-undo" aria-label="Undo last move">↩ Undo</button>
+    <button id="btn-prac" aria-label="Practice mode: unlimited extra puzzles">🎯 Practice</button>
+    <a id="btn-play" href="https://play.google.com/store/apps/details?id=app.mathcrossword.daily" target="_blank" rel="noopener">▶ Android app</a>
+  </div>
+
+  <!-- Tutorial spotlight — only rendered on first play, never again -->
+  <div id="tut" class="hide">
+    <div id="tut-ring"></div>
+    <div id="tut-finger">👆</div>
+  </div>
+
+  <div id="modal" class="hide" role="dialog" aria-modal="true" aria-label="Dialog">
+    <div id="mc"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ============================================================
+// === CONFIG
+// ============================================================
+const CFG = {
+  NAME: 'Calcross',
+  VERSION: '1.0.2',                                    // keep equal to Gradle versionName (npm run release:check verifies)
+  PLAY_ID: 'app.mathcrossword.daily',                  // Android applicationId — PERMANENT after the first Play upload
+  DIFF: {
+    easy:   { N:3, size:5, blanks:4,  iblanks:2 },
+    medium: { N:4, size:7, blanks:7,  iblanks:4 },
+    hard:   { N:5, size:9, blanks:9,  iblanks:7, perLine:3, tries:60 },   // blanks picked so EVERY equation has exactly one fit (see pickUniqueBlanks)
+  },
+  CON: {
+    easy:   { min:1, max:9,  maxR:20,  ops:['+','×'] },
+    medium: { min:1, max:12, maxR:50,  ops:['+','−','×','÷'] },
+    hard:   { min:1, max:15, maxR:60,  ops:['+','−','×','÷'] },
+  },
+  SK: { STK:'nc_stk', LP:'nc_lp', DARK:'nc_dk', FIRST:'nc_1st', PRO:'nc_pro', DAY:'nc_day', TIP:'nc_tip', BEST:'nc_best' },
+  HARD_GEN: 2,                                         // Hard generator version: part of the Hard seed and of the saved day; bump on any Hard generator/difficulty change
+  SCHEMA: 1,                                           // saved-day format; bump + migrate in restoreDay() if it ever changes
+  LAUNCH: '2026-11-01',                                // puzzle #1 (local calendar date)
+  // ---- RELEASE CONSTANT: the closed-test build and the production build differ ONLY in this line ----
+  AD_UNIT: 'ca-app-pub-3940256099942544/6300978111',   // @AD_UNIT  Google TEST banner. Production: your real unit (slash form)
+  // ------------------------------------------------------------------------------------------------
+  PRIVACY_URL: 'https://sites.google.com/view/sajid-puzzle-privacy/home',      // @PRIVACY_URL  public privacy-policy page (build-web.mjs injects it)
+  IAP_ENABLED: false,                                   // ONE switch: false removes every purchase surface and skips billing init
+  IAP_SKU: 'supporter_remove_ads',                     // must match the Play Console in-app product ID exactly
+  CONSENT_DEBUG: null,                                 // null in every release; 'EEA' only while testing the consent form
+  TEST_DEVICE_IDS: [],
+};
+
+// ============================================================
+// === STATE
+// ============================================================
+const mkSlot = () => ({
+  grid:[], sol:{}, bank:[], used:[], hist:[],
+  solved:false, timerMs:0, running:false, started:false,
+});
+const S = {
+  p: { easy:mkSlot(), medium:mkSlot(), hard:mkSlot() },
+  cur: 'easy', sel: null, day: '',          // day = calendar day the loaded puzzles belong to
+  streak:0, lon:0, dark:false,
+  prac:null,                       // Practice mode: { diff, daily } while a practice puzzle is on screen (the daily slot is parked in .daily)
+  best:{ easy:0, medium:0, hard:0 },   // best solve time (ms) per difficulty, 0 = none yet
+  adLoaded:false, adRemoved:false, adBusy:false, adH:undefined, consentOk:false, privacyOptions:false,
+  settings:{ firstPlay:true },  // set false after tutorial completes, stored in localStorage
+};
+let _rafTs = 0, _dayChk = 0;
+
+// ============================================================
+// === AUDIO
+// ============================================================
+let _actx = null;
+function _ac() {
+  if (!_actx) _actx = new (window.AudioContext || window.webkitAudioContext)();
+  if (_actx.state === 'suspended') _actx.resume();
+  return _actx;
+}
+function beep(freq, type, dur, vol = 0.22) {
+  try {
+    const ctx = _ac();
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = type; osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    gain.gain.setValueAtTime(vol, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    osc.start(ctx.currentTime); osc.stop(ctx.currentTime + dur + 0.05);
+  } catch (_) {}
+}
+const SFX = {
+  place:      () => beep(480, 'sine', 0.07, 0.14),
+  equationOk: () => { beep(523, 'sine', 0.13, 0.2); setTimeout(() => beep(659, 'sine', 0.13, 0.2), 70); },
+  puzzleDone: () => [[523,0],[659,110],[784,220],[1047,340]].forEach(([f,t]) => setTimeout(() => beep(f, 'sine', 0.25, 0.28), t)),
+  allDone:    () => [[262,0],[330,90],[392,175],[523,265],[659,380],[784,500]].forEach(([f,t]) => setTimeout(() => beep(f, 'triangle', 0.3, 0.3), t)),
+};
+function vib(ms) { try { navigator.vibrate?.(ms); } catch (_) {} }
+const _reduced = () => { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (_) { return false; } };
+
+// ============================================================
+// === PUZZLE ENGINE
+// ============================================================
+
+// Mulberry32 seeded RNG — all ops forced to 32-bit unsigned
+function hash32(str) {
+  let h = 0x811c9dc5 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h = (h ^ str.charCodeAt(i)) >>> 0;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+function mkRng(seed) {
+  let s = seed >>> 0;
+  return function () {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1) >>> 0;
+    t = (t ^ (t + Math.imul(t ^ (t >>> 7), t | 61))) >>> 0;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Left-to-right evaluation — returns null on invalid (negative/non-integer intermediate)
+function evalLR(nums, ops) {
+  let r = nums[0];
+  for (let i = 0; i < ops.length; i++) {
+    const b = nums[i + 1];
+    switch (ops[i]) {
+      case '+': r = r + b; break;
+      case '−': r = r - b; if (r <= 0 || !Number.isInteger(r)) return null; break;
+      case '×': r = r * b; break;
+      case '÷': if (!b || r % b !== 0) return null; r = r / b; break;
+    }
+  }
+  return (r > 0 && Number.isInteger(r)) ? r : null;
+}
+
+// Find operator combination giving a valid result ≤ maxR
+function findOps(nums, allowed, maxR, rng) {
+  const n = nums.length - 1;
+  const try_ = ops => {
+    const r = evalLR(nums, ops);
+    return (r !== null && r <= maxR) ? { ops, r } : null;
+  };
+  // Random fast path
+  for (let t = 0; t < 80; t++) {
+    const ops = Array.from({ length: n }, () => allowed[Math.floor(rng() * allowed.length)]);
+    const res = try_(ops); if (res) return res;
+  }
+  // Exhaustive fallback
+  const idx = new Array(n).fill(0);
+  while (true) {
+    const res = try_(idx.map(i => allowed[i])); if (res) return res;
+    let p = n - 1;
+    while (p >= 0 && ++idx[p] >= allowed.length) idx[p--] = 0;
+    if (p < 0) break;
+  }
+  return null;
+}
+
+// Fisher-Yates in-place shuffle
+function shuf(a, rng) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+}
+
+// Build a single cell from grid position and solution data
+function mkCell(r, c, N, RES, EQ, vals, rOps, cOps, rRes, cRes) {
+  const ro = r % 2, co = c % 2;
+  // Spacer: both odd, or bottom-right corner
+  if ((ro && co) || (r === RES && c === RES)) return { t: 's' };
+  // Number cell
+  if (!ro && !co) {
+    const v = c === RES ? rRes[r] : r === RES ? cRes[c] : vals[r * 100 + c];
+    return { t: 'n', v, b: false, u: null, bi: -1 };
+  }
+  // Row operator / equals  (r even, c odd)
+  if (!ro && co) {
+    if (r >= RES) return { t: 's' };
+    if (c === EQ) return { t: 'e', v: '=' };
+    return { t: 'o', v: rOps[r][(c - 1) / 2] };
+  }
+  // Col operator / equals  (r odd, c even)
+  if (ro && !co) {
+    if (c >= RES) return { t: 's' };
+    if (r === EQ) return { t: 'e', v: '=' };
+    return { t: 'o', v: cOps[c][(r - 1) / 2] };
+  }
+  return { t: 's' };
+}
+
+// Hard only. An equation with blanks must have exactly ONE way to fill them from the tile bank
+// (the whole bank is visible to the player), so every equation can be solved on its own and a
+// green equation is never a trap. If every such equation has a single fit, the whole grid does too.
+function eqModels(grid, N) {
+  const SZ = 2 * N - 1, eqs = Array.from({ length: N - 1 }, (_, i) => i * 2), out = [];
+  for (const axis of ['row', 'col']) for (const i of eqs) {
+    const cells = [], ops = [];
+    for (let k = 0; k < SZ; k++) {
+      const r = axis === 'row' ? i : k, c = axis === 'row' ? k : i, x = grid[r][c];
+      if (x.t === 'n') cells.push([r, c]); else if (x.t === 'o') ops.push(x.v);
+    }
+    out.push({ cells, ops });
+  }
+  return out;
+}
+
+// How many different tile assignments make this equation true (stops counting at 2)
+function eqFits(grid, m, blank, counts) {
+  const bi = [], ns = m.cells.map(([r, c], j) => {
+    if (blank.has(r * 100 + c)) { bi.push(j); return null; }
+    return grid[r][c].v;
+  });
+  if (!bi.length) return 1;
+  let n = 0;
+  (function rec(j) {
+    if (n > 1) return;
+    if (j === bi.length) {
+      const r = evalLR(ns.slice(0, -1), m.ops);
+      if (r !== null && r === ns[ns.length - 1]) n++;
+      return;
+    }
+    for (const [v, k] of counts) {
+      if (k > 0) { counts.set(v, k - 1); ns[bi[j]] = v; rec(j + 1); counts.set(v, k); }
+    }
+  })(0);
+  return n;
+}
+
+// Pick TB blank cells (at most perLine per equation) so that every equation has exactly one fit.
+// Fixed number of tries, no clock: the result is identical on every device for a given seed.
+function pickUniqueBlanks(grid, numCells, rng, TB, perLine, tries, N) {
+  const models = eqModels(grid, N);
+  for (let t = 0; t < tries; t++) {
+    shuf(numCells, rng);
+    const pick = numCells.slice(0, TB), blank = new Set(pick.map(([r, c]) => r * 100 + c));
+    let ok = true;
+    for (const m of models) {
+      let k = 0;
+      for (const [r, c] of m.cells) if (blank.has(r * 100 + c)) k++;
+      if (k > perLine) { ok = false; break; }
+    }
+    if (!ok) continue;
+    const counts = new Map();
+    for (const [r, c] of pick) counts.set(grid[r][c].v, (counts.get(grid[r][c].v) || 0) + 1);
+    for (const m of models) if (eqFits(grid, m, blank, counts) !== 1) { ok = false; break; }
+    if (ok) return pick;
+  }
+  return null;
+}
+
+// Main puzzle generator — deterministic for a given seed string
+function genPuzzle(diff, seed, depth = 0) {
+  const { N, size: SZ, blanks: TB, iblanks: IB, perLine: PL, tries: TRIES } = CFG.DIFF[diff];
+  const { min, max, maxR, ops } = CFG.CON[diff];
+  const RES = 2 * (N - 1), EQ = RES - 1;
+  const eqs = Array.from({ length: N - 1 }, (_, i) => i * 2); // even indices: 0,2,4…
+  const rng = mkRng(hash32(seed));
+
+  for (let att = 0; att < 500; att++) {
+    // 1 — Random values for all intersection (core) cells
+    const vals = {};
+    for (const r of eqs) for (const c of eqs)
+      vals[r * 100 + c] = Math.floor(rng() * (max - min + 1)) + min;
+
+    // 2 — Row equations: find valid operators + compute result
+    const rOps = {}, rRes = {};
+    let ok = true;
+    for (const r of eqs) {
+      const ns = eqs.map(c => vals[r * 100 + c]);
+      const res = findOps(ns, ops, maxR, rng);
+      if (!res) { ok = false; break; }
+      rOps[r] = res.ops; rRes[r] = res.r;
+    }
+    if (!ok) continue;
+
+    // 3 — Column equations
+    const cOps = {}, cRes = {};
+    for (const c of eqs) {
+      const ns = eqs.map(r => vals[r * 100 + c]);
+      const res = findOps(ns, ops, maxR, rng);
+      if (!res) { ok = false; break; }
+      cOps[c] = res.ops; cRes[c] = res.r;
+    }
+    if (!ok) continue;
+
+    // 4 — Build full grid
+    const grid = Array.from({ length: SZ }, (_, r) =>
+      Array.from({ length: SZ }, (_, c) => mkCell(r, c, N, RES, EQ, vals, rOps, cOps, rRes, cRes))
+    );
+
+    // 5 — Select blank cells (prefer intersections for higher constraint)
+    const numCells = [];
+    for (let r = 0; r < SZ; r++)
+      for (let c = 0; c < SZ; c++)
+        if (grid[r][c].t === 'n') numCells.push([r, c]);
+    let chosen = [];
+    if (diff === 'hard') {
+      // Hard: blanks chosen so that every equation has exactly one fit; otherwise build a new grid
+      chosen = pickUniqueBlanks(grid, numCells, rng, TB, PL, TRIES, N);
+      if (!chosen) continue;
+    } else {
+      shuf(numCells, rng);
+      const inter   = numCells.filter(([r, c]) => r < RES && c < RES);
+      const results = numCells.filter(([r, c]) => r === RES || c === RES);
+      for (let i = 0; i < Math.min(IB, inter.length);   i++) chosen.push(inter[i]);
+      for (let i = 0; chosen.length < TB && i < results.length; i++) chosen.push(results[i]);
+      for (let i = 0; chosen.length < TB && i < inter.length;   i++)
+        if (!chosen.some(x => x[0] === inter[i][0] && x[1] === inter[i][1])) chosen.push(inter[i]);
+    }
+
+    // 6 — Apply blanks, build solution map + bank
+    const sol = {}, bank = [];
+    for (const [r, c] of chosen) {
+      sol[`${r},${c}`] = grid[r][c].v;
+      bank.push(grid[r][c].v);
+      grid[r][c] = { t: 'n', v: null, b: true, u: null, bi: -1 };
+    }
+    shuf(bank, rng);
+    return { grid, sol, bank, used: new Array(bank.length).fill(false) };
+  }
+  if (depth < 3) return genPuzzle(diff, seed + '+', depth + 1);   // deterministic retry on a derived seed
+  console.error('genPuzzle: exhausted attempts for', diff);
+  return null;
+}
+
+// Helpers — the puzzle day is the device's LOCAL calendar date and rolls over at local midnight.
+// Date keys are 'YYYY-MM-DD' strings; arithmetic on them is done in UTC so DST can never shift a day.
+const pad2 = n => String(n).padStart(2, '0');
+function dayKey(d = new Date()) { return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
+function today()        { return dayKey(new Date()); }
+function dayNum(key)    { const [y, m, d] = key.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 86400000); }
+function addDays(key, n){ const [y, m, d] = key.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1, d + n)); return `${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-${pad2(t.getUTCDate())}`; }
+function dailySeed(d)   { return d === 'hard' ? `${S.day || today()}-hard-g${CFG.HARD_GEN}` : `${S.day || today()}-${d}`; }
+function puzzleNum()    { return Math.max(1, dayNum(S.day || today()) - dayNum(CFG.LAUNCH) + 1); }
+function shareUrl() { return location.href.split(/[?#]/)[0]; }
+function playUrl()      { return `https://play.google.com/store/apps/details?id=${CFG.PLAY_ID}`; }
+function fmtTime(ms)   {
+  const s = Math.floor(ms / 1000), m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, '0')}`;
+}
+function untilMidnight() {
+  const now = new Date(), mid = new Date(now);
+  mid.setDate(mid.getDate() + 1); mid.setHours(0, 0, 0, 0);
+  const d = mid - now, h = Math.floor(d / 3600000);
+  const m = Math.floor((d % 3600000) / 60000), s = Math.floor((d % 60000) / 1000);
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+// While a practice puzzle is on screen it sits in S.p[diff]; the real daily slot is parked in S.prac.daily.
+const slotOf = d => (S.prac && S.prac.diff === d) ? S.prac.daily : S.p[d];
+function allDone()   { return ['easy','medium','hard'].every(d => slotOf(d).solved); }
+function totalTime() { return ['easy','medium','hard'].reduce((t, d) => t + slotOf(d).timerMs, 0); }
+
+// ============================================================
+// === LOGIC — equation validation
+// ============================================================
+
+// Extract number values and operators for one equation axis
+function eqData(grid, axis, idx, N) {
+  const sz = 2 * N - 1, ns = [], ops = [];
+  for (let i = 0; i < sz; i++) {
+    const cell = axis === 'row' ? grid[idx]?.[i] : grid[i]?.[idx];
+    if (!cell || cell.t === 's') continue;
+    if (cell.t === 'n') ns.push(cell.b ? cell.u : cell.v);
+    if (cell.t === 'o') ops.push(cell.v);
+  }
+  return { ns, ops, full: ns.every(v => v !== null) };
+}
+
+function chkEq(grid, axis, idx, N) {
+  const { ns, ops, full } = eqData(grid, axis, idx, N);
+  if (!full) return false;
+  const r = evalLR(ns.slice(0, -1), ops);
+  return r !== null && r === ns[ns.length - 1];
+}
+
+function getValid(diff) {
+  const { N } = CFG.DIFF[diff];
+  const eqs = Array.from({ length: N - 1 }, (_, i) => i * 2);
+  const g = S.p[diff].grid;
+  const rows = new Set(), cols = new Set();
+  for (const i of eqs) {
+    if (chkEq(g, 'row', i, N)) rows.add(i);
+    if (chkEq(g, 'col', i, N)) cols.add(i);
+  }
+  return { rows, cols };
+}
+
+function isSolved(diff) {
+  const { N } = CFG.DIFF[diff];
+  const eqs = Array.from({ length: N - 1 }, (_, i) => i * 2);
+  const g = S.p[diff].grid;
+  return eqs.every(i => chkEq(g, 'row', i, N) && chkEq(g, 'col', i, N));
+}
+
+// Should this cell be colored green (belongs to a valid equation)?
+function isOk(r, c, cell, valid, N) {
+  const RES = 2 * (N - 1);
+  if (cell.t === 's') return false;
+  if (cell.t === 'n') {
+    if (r % 2 === 0 && r < RES  && valid.rows.has(r)) return true;
+    if (c % 2 === 0 && c < RES  && valid.cols.has(c)) return true;
+    if (r % 2 === 0 && c === RES && valid.rows.has(r)) return true;
+    if (r === RES   && c % 2 === 0 && valid.cols.has(c)) return true;
+    return false;
+  }
+  // operator / equals
+  if (r % 2 === 0 && valid.rows.has(r)) return true;
+  if (c % 2 === 0 && c < RES && valid.cols.has(c)) return true;
+  return false;
+}
+
+// Build share emoji text for one difficulty.
+// ⬜ = given cell  ✅ = blank player filled on first attempt  🟪 = blank player corrected
+function shareText(diff) {
+  const { N } = CFG.DIFF[diff];
+  const p = S.p[diff];
+  const RES = 2 * (N - 1);
+  const rows = [];
+  for (let r = 0; r <= RES; r += 2) {
+    let row = '';
+    for (let c = 0; c <= RES; c += 2) {
+      const cell = p.grid[r]?.[c];
+      if (!cell || cell.t !== 'n') continue;
+      row += !cell.b ? '⬜' : (cell.fa === false ? '🟪' : '✅');
+    }
+    if (row) rows.push(row);
+  }
+  return rows.join('\n');
+}
+
+// Full Wordle-style share — all three difficulties
+function shareAll() {
+  const n = puzzleNum();
+  const diffs = ['easy', 'medium', 'hard'];
+  const solvedCount = diffs.filter(d => S.p[d].solved).length;
+  const parts = [`${CFG.NAME} #${n} · ${solvedCount}/3`];
+  diffs.forEach(d => {
+    const label = d[0].toUpperCase() + d.slice(1);
+    if (!S.p[d].solved) { parts.push(`${label} ⬜`); return; }
+    const allFirst = Object.keys(S.p[d].sol).every(k => {
+      const [r, c] = k.split(',').map(Number);
+      return S.p[d].grid[r]?.[c]?.fa !== false;
+    });
+    parts.push(`${label} ${allFirst ? '✅' : '🟪'} ${fmtTime(S.p[d].timerMs)}\n${shareText(d)}`);
+  });
+  parts.push(shareUrl());
+  return parts.join('\n\n');
+}
+
+// ============================================================
+// === ANIMATIONS
+// ============================================================
+
+// Get a live DOM element by grid row/col (works for ALL cell types)
+function gEl(r, c) {
+  const sz = CFG.DIFF[S.cur].size;
+  return document.getElementById('puzzle-grid')?.children[r * sz + c] ?? null;
+}
+
+// Animate one element — restarts cleanly if already running
+function animEl(el, cls, delay = 0) {
+  if (!el || el.classList.contains('c-s') || _reduced()) return;
+  const go = () => {
+    el.classList.remove(cls);
+    void el.offsetWidth;                  // reflow to restart animation
+    el.classList.add(cls);
+    el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
+  };
+  delay ? setTimeout(go, delay) : go();
+}
+
+// Placement bounce on the just-placed number cell (uses data-r/data-c)
+function animBounce(r, c) {
+  const el = document.querySelector(`[data-r="${r}"][data-c="${c}"]`);
+  animEl(el, 'anim-bounce');
+}
+
+// Equation ripple wave — cells light up sequentially along the equation
+function animWave(diff, newRows, newCols) {
+  const { size: SZ } = CFG.DIFF[diff];
+  const done = new Set();
+  const fire = (r, c, delay) => {
+    const key = `${r},${c}`;
+    if (done.has(key)) return;
+    done.add(key);
+    animEl(gEl(r, c), 'anim-wave', delay);
+  };
+  // Rows: left → right, skip spacers for delay counting
+  newRows.forEach(r => {
+    let d = 0;
+    for (let c = 0; c < SZ; c++) {
+      const el = gEl(r, c);
+      if (el && !el.classList.contains('c-s')) { fire(r, c, d); d += 48; }
+    }
+  });
+  // Cols: top → bottom
+  newCols.forEach(c => {
+    let d = 0;
+    for (let r = 0; r < SZ; r++) {
+      const el = gEl(r, c);
+      if (el && !el.classList.contains('c-s')) { fire(r, c, d); d += 48; }
+    }
+  });
+}
+
+// Solved bloom — cells pulse outward from grid centre, distance-based delay
+function animBloom(diff) {
+  const { size: SZ } = CFG.DIFF[diff];
+  const grid = document.getElementById('puzzle-grid');
+  if (!grid) return;
+  const cx = (SZ - 1) / 2, cy = (SZ - 1) / 2;
+  [...grid.children].forEach((el, idx) => {
+    if (el.classList.contains('c-s')) return;
+    const r = Math.floor(idx / SZ), c = idx % SZ;
+    animEl(el, 'anim-bloom', Math.floor(Math.hypot(r - cy, c - cx) * 40));
+  });
+}
+
+// Canvas particle burst — small=puzzle solved, large=all done
+function launchParticles(count, large) {
+  if (_reduced()) return;
+  const cv = document.createElement('canvas');
+  cv.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:200;';
+  cv.width = window.innerWidth; cv.height = window.innerHeight;
+  document.body.appendChild(cv);
+  const ctx = cv.getContext('2d');
+  const ox = cv.width * .5, oy = cv.height * (large ? .42 : .52);
+  const cols = ['#5B5BD6','#22C55E','#F59E0B','#EF4444','#8B5CF6','#38BDF8','#FB7185'];
+  const ps = Array.from({ length: count }, () => ({
+    x: ox + (Math.random() - .5) * (large ? 80 : 24),
+    y: oy + (Math.random() - .5) * (large ? 80 : 24),
+    vx: (Math.random() - .5) * (large ? 16 : 9),
+    vy: -(large ? 7 : 4.5) - Math.random() * (large ? 11 : 6),
+    col: cols[Math.floor(Math.random() * cols.length)],
+    sz: (large ? 7 : 4) + Math.random() * (large ? 6 : 3),
+    rot: Math.random() * Math.PI * 2,
+    rv: (Math.random() - .5) * .28,
+    life: 1, dc: (large ? .013 : .024) + Math.random() * .012,
+  }));
+  let go = true;
+  const draw = () => {
+    if (!go) return;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    let any = false;
+    ps.forEach(p => {
+      if (p.life <= 0) return; any = true;
+      p.x += p.vx; p.y += p.vy; p.vy += .28; p.rot += p.rv; p.life -= p.dc;
+      ctx.save(); ctx.globalAlpha = Math.max(0, p.life);
+      ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      ctx.fillStyle = p.col;
+      ctx.fillRect(-p.sz / 2, -p.sz / 2, p.sz, p.sz);
+      ctx.restore();
+    });
+    any ? requestAnimationFrame(draw) : cv.remove();
+  };
+  requestAnimationFrame(draw);
+  setTimeout(() => { go = false; cv.remove(); }, large ? 4800 : 2200);
+}
+
+// ============================================================
+// === TUTORIAL
+// ============================================================
+// State machine: idle → pointBank → pointCell → (loop or done)
+// Never shows again after first Easy completion (localStorage flag).
+const TUT = { active: false, phase: 0, bi: -1, r: -1, c: -1 };
+
+// Find the best next blank to guide the player toward.
+// Prefers intersection cells (satisfies both a row AND a column).
+function tutFindTargets() {
+  const { N, size: SZ } = CFG.DIFF['easy'];
+  const p = S.p.easy;
+  const RES = 2 * (N - 1);
+  let best = null;
+  for (let r = 0; r < SZ; r += 2) {
+    for (let c = 0; c < SZ; c += 2) {
+      const cell = p.grid[r]?.[c];
+      if (!cell || !cell.b || cell.u !== null) continue;
+      const inter = r < RES && c < RES;
+      if (!best || (inter && !best.inter)) { best = { r, c, inter }; }
+      if (best.inter) break;
+    }
+    if (best?.inter) break;
+  }
+  if (!best) return null;
+  const sv  = p.sol[`${best.r},${best.c}`];
+  const bi  = p.bank.findIndex((v, i) => v === sv && !p.used[i]);
+  return bi === -1 ? null : { r: best.r, c: best.c, bi };
+}
+
+// Reposition ring + finger over any DOM element.
+function tutSetTarget(el, round = false) {
+  if (!el) return;
+  const ring   = document.getElementById('tut-ring');
+  const finger = document.getElementById('tut-finger');
+  const rc     = el.getBoundingClientRect();
+  const PAD    = 5;
+  Object.assign(ring.style, {
+    left:         (rc.left   - PAD) + 'px',
+    top:          (rc.top    - PAD) + 'px',
+    width:        (rc.width  + PAD * 2) + 'px',
+    height:       (rc.height + PAD * 2) + 'px',
+    borderRadius: round ? '50%' : '14px',
+  });
+  Object.assign(finger.style, {
+    left: (rc.right  - 22) + 'px',
+    top:  (rc.bottom + 6)  + 'px',
+  });
+}
+
+function tutPointBank() {
+  const el = document.querySelector(`[data-i="${TUT.bi}"]`);
+  tutSetTarget(el, false);
+}
+
+function tutPointCell() {
+  const el = document.querySelector(`[data-r="${TUT.r}"][data-c="${TUT.c}"]`);
+  tutSetTarget(el, false);
+}
+
+// Called from handleBank when a tile is tapped
+function tutOnBankTap(i) {
+  if (!TUT.active || TUT.phase !== 1) return;
+  if (i !== TUT.bi) {
+    // Wrong tile — nudge ring back to the correct one
+    setTimeout(tutPointBank, 80);
+    return;
+  }
+  TUT.phase = 2;
+  setTimeout(tutPointCell, 55);
+}
+
+// Called from handleCell after a number is placed
+function tutOnCellPlace(r, c, equationNowValid) {
+  if (!TUT.active) return;
+  if (equationNowValid) {
+    // First equation green — tutorial has done its job
+    setTimeout(tutEnd, 380);
+    return;
+  }
+  if (TUT.phase === 2 && r === TUT.r && c === TUT.c) {
+    // Correct placement — find and point to next blank
+    setTimeout(() => {
+      const next = tutFindTargets();
+      if (!next) { tutEnd(); return; }
+      TUT.bi = next.bi; TUT.r = next.r; TUT.c = next.c; TUT.phase = 1;
+      tutPointBank();
+    }, 420);
+  }
+}
+
+function tutEnd() {
+  if (!TUT.active) return;
+  TUT.active = false; TUT.phase = 0;
+  const ring = document.getElementById('tut-ring');
+  ring.style.opacity = '0';
+  setTimeout(() => {
+    document.getElementById('tut').classList.add('hide');
+    ring.style.opacity = '';
+  }, 460);
+  S.settings.firstPlay = false;
+  try { LocalStore.setItem(CFG.SK.FIRST, '1'); } catch (_) {}
+}
+
+// Entry point — called after first grid render on Easy
+function tutStart() {
+  if (!S.settings.firstPlay || S.cur !== 'easy') return;
+  const targets = tutFindTargets();
+  if (!targets) return;
+  TUT.active = true; TUT.phase = 1;
+  TUT.bi = targets.bi; TUT.r = targets.r; TUT.c = targets.c;
+  document.getElementById('tut').classList.remove('hide');
+  setTimeout(tutPointBank, 120);  // short delay — grid must be fully painted
+}
+
+// ============================================================
+// === RENDER
+// ============================================================
+function renderHUD() {
+  document.getElementById('pnum').textContent = S.prac ? 'Practice' : `#${puzzleNum()}`;
+  const streakEl = document.getElementById('streak-el');
+  if (S.prac) {
+    streakEl.textContent = `🎯 Practice · ${S.prac.diff[0].toUpperCase() + S.prac.diff.slice(1)}`;
+  } else if (allDone()) {
+    streakEl.textContent = S.streak > 0 ? `🏆 ${S.streak}-day streak · All done!` : '🏆 All done!';
+  } else {
+    streakEl.textContent = S.streak > 0 ? `🔥 ${S.streak}-day streak` : '';
+  }
+  document.querySelectorAll('.tab').forEach(btn => {
+    const d = btn.dataset.diff;
+    btn.classList.toggle('active', d === S.cur);
+    btn.classList.toggle('done', slotOf(d).solved);
+    btn.setAttribute('aria-pressed', d === S.cur ? 'true' : 'false');
+    btn.setAttribute('aria-label', `${d[0].toUpperCase() + d.slice(1)} puzzle${slotOf(d).solved ? ', solved' : ''}`);
+  });
+  const pb = document.getElementById('btn-prac');
+  if (pb) {
+    pb.textContent = S.prac ? '↩ Daily' : '🎯 Practice';
+    pb.setAttribute('aria-label', S.prac ? 'Back to the daily puzzle' : 'Practice mode: unlimited extra puzzles');
+    pb.classList.toggle('on', !!S.prac);
+  }
+}
+
+function renderGrid() {
+  const d = S.cur, p = S.p[d];
+  const { N, size: SZ } = CFG.DIFF[d];
+  const el   = document.getElementById('puzzle-grid');
+  const wrap = document.getElementById('grid-wrap');
+
+  const avail  = Math.min(wrap.clientWidth, wrap.clientHeight) - 16;
+  if (avail < 40) return;
+  const cellSz = Math.floor((avail - (SZ - 1) * 3) / SZ);
+  const fs     = Math.max(10, Math.floor(cellSz * 0.38));
+
+  el.style.gridTemplateColumns = `repeat(${SZ}, ${cellSz}px)`;
+  el.style.gridTemplateRows    = `repeat(${SZ}, ${cellSz}px)`;
+  el.style.fontSize            = `${fs}px`;
+
+  if (!p.grid.length) { el.innerHTML = ''; return; }
+
+  const valid  = getValid(d);
+  const hasSel = S.sel !== null;
+  const frags  = [];
+
+  for (let r = 0; r < SZ; r++) {
+    for (let c = 0; c < SZ; c++) {
+      const cell = p.grid[r]?.[c];
+      if (!cell) { frags.push('<div class="cell c-s"></div>'); continue; }
+
+      const ok = isOk(r, c, cell, valid, N);
+
+      if (cell.t === 's') {
+        frags.push('<div class="cell c-s"></div>');
+        continue;
+      }
+      if (cell.t === 'o') {
+        frags.push(`<div class="cell c-op${ok ? ' c-ok' : ''}" data-op="${cell.v}">${cell.v}</div>`);
+        continue;
+      }
+      if (cell.t === 'e') {
+        frags.push(`<div class="cell c-eq${ok ? ' c-ok' : ''}">=</div>`);
+        continue;
+      }
+      // Number cell
+      const disp = cell.b ? (cell.u ?? '') : cell.v;
+      let cls = 'cell ';
+      if (!cell.b) {
+        cls += 'c-ng';
+      } else if (cell.u !== null) {
+        cls += 'c-nu';
+      } else {
+        cls += 'c-nb' + (hasSel ? ' c-tgt' : '');
+      }
+      if (ok) cls += ' c-ok';
+      const aria = cell.b ? ` role="button" aria-label="${cell.u !== null ? 'Filled with ' + cell.u + ', tap to clear' : 'Empty blank, tap to place the selected number'}"` : '';
+      frags.push(`<div class="${cls}" data-r="${r}" data-c="${c}"${aria}>${disp}</div>`);
+    }
+  }
+
+  el.innerHTML = frags.join('');
+  el.onclick = e => {
+    const t = e.target.closest('[data-r]');
+    if (t) handleCell(+t.dataset.r, +t.dataset.c);
+  };
+}
+
+function renderBank() {
+  const p  = S.p[S.cur];
+  const el = document.getElementById('bank');
+  el.innerHTML = p.bank.map((n, i) => {
+    const cls = 'bt' + (p.used[i] ? ' used' : i === S.sel ? ' sel' : '');
+    return `<div class="${cls}" data-i="${i}" role="button" aria-label="Number ${n}${p.used[i] ? ', used' : i === S.sel ? ', selected' : ''}">${n}</div>`;
+  }).join('');
+  el.onclick = e => {
+    const t = e.target.closest('[data-i]');
+    if (t) handleBank(+t.dataset.i);
+  };
+}
+
+function xButton() {
+  return `<button onclick="renderModal('hide')" style="position:absolute;top:6px;right:8px;background:none;border:none;` +
+    `font-size:26px;color:var(--text-m);cursor:pointer;line-height:1;width:44px;height:44px;touch-action:manipulation;" aria-label="Close">×</button>`;
+}
+
+// Purchase surfaces exist ONLY when CFG.IAP_ENABLED and the ads are still on
+function supportBlock() {
+  if (!CFG.IAP_ENABLED || S.adRemoved) return '';
+  const price = supporterPrice();
+  return `<div id="m-support-wrap" class="sec">
+      <button id="m-support" class="lnk">♥ Support ${CFG.NAME} · Remove ads${price ? ' · ' + price : ''}</button>
+      <div class="fine" style="margin-top:0">One-time purchase, no subscription.<br>
+        <button id="m-restore" class="lnk mut">Restore purchase</button></div></div>`;
+}
+function wireSupport() {
+  document.getElementById('m-support')?.addEventListener('click', e => { e.preventDefault(); purchaseSupporter(); });
+  document.getElementById('m-restore')?.addEventListener('click', e => { e.preventDefault(); restorePurchases(); });
+}
+
+// Share: native share sheet if present, else clipboard, else legacy copy. Never claims success it didn't get.
+async function shareOut(text, btn) {
+  let label = null;
+  try { if (navigator.share) { await navigator.share({ text }); label = '✓ Shared'; } }
+  catch (e) { if (e && e.name === 'AbortError') return; }
+  if (!label) { try { await navigator.clipboard.writeText(text); label = '✓ Copied!'; } catch (_) {} }
+  if (!label) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;opacity:0';
+      document.body.appendChild(ta); ta.select();
+      if (document.execCommand('copy')) label = '✓ Copied!';
+      ta.remove();
+    } catch (_) {}
+  }
+  if (btn) btn.textContent = label || 'Couldn’t copy';
+}
+
+// "New best" line for the solved sheets (only when an earlier best existed and was beaten)
+function newBestLine(b) {
+  return (b && b.isNew && b.prev > 0)
+    ? `<p class="sub" style="margin-top:10px">🏅 New best! Previous: ${fmtTime(b.prev)}</p>` : '';
+}
+
+function renderModal(type, data = {}) {
+  const modal = document.getElementById('modal');
+  if (type === 'hide') {
+    modal.classList.add('hide');
+    resumeBannerAfterModal();   // restore native banner when modal closes
+    return;
+  }
+  modal.classList.remove('hide');
+  hideBannerForModal();         // temporarily hide native banner under full-screen modal
+
+  // Tap-outside-backdrop dismiss (fires only when clicking the dark scrim, not the sheet)
+  modal.onclick = e => { if (e.target === modal) renderModal('hide'); };
+
+  const mc = document.getElementById('mc');
+  mc.style.position = 'relative';
+  mc.scrollTop = 0;
+  const xBtn = xButton();   // × close button injected into every modal variant — per pipeline rule
+
+  if (type === 'solved') {
+    const label = data.diff[0].toUpperCase() + data.diff.slice(1);
+    mc.innerHTML = `${xBtn}
+      <div style="text-align:center;font-size:40px;margin-bottom:4px">🎉</div>
+      <h2>${label} Solved!</h2>
+      <p class="sub">Puzzle #${puzzleNum()} · ${S.streak > 0 ? '🔥 ' + S.streak + '-day streak' : 'Well done'}</p>
+      <div class="stat-box">
+        <div class="stat"><span>Time</span><b>${fmtTime(data.ms)}</b></div>
+        <div class="stat"><span>Best</span><b>${fmtTime(S.best[data.diff] || data.ms)}</b></div>
+        <div class="stat"><span>Difficulty</span><b>${label}</b></div>
+      </div>
+      ${newBestLine(data.best)}
+      <div class="mbts">
+        <button class="mbs" id="m-share">Share 📋</button>
+        <button class="mbp" id="m-cont">Continue →</button>
+      </div>`;
+    document.getElementById('m-cont').onclick  = () => renderModal('hide');
+    document.getElementById('m-share').onclick = () => {
+      shareOut(`${CFG.NAME} #${puzzleNum()} ${label} ${fmtTime(data.ms)}\n${shareText(data.diff)}\n${shareUrl()}`, document.getElementById('m-share'));
+    };
+  }
+
+  if (type === 'alldone') {
+    const rows = ['easy', 'medium', 'hard'].map(d => {
+      const lbl = d[0].toUpperCase() + d.slice(1);
+      return `<div class="stat"><span>${lbl}</span><b>${fmtTime(slotOf(d).timerMs)}</b></div>`;
+    }).join('');
+    mc.innerHTML = `${xBtn}
+      <div style="text-align:center;font-size:46px;margin-bottom:6px">🏆</div>
+      <h2>Daily Complete!</h2>
+      <p class="sub">All 3 puzzles solved · Puzzle #${puzzleNum()}</p>
+      <div class="stat-box">
+        ${rows}
+        <div class="stat"><span>Total time</span><b>${fmtTime(totalTime())}</b></div>
+        <div class="stat"><span>Streak</span><b>🔥 ${S.streak} day${S.streak !== 1 ? 's' : ''}</b></div>
+      </div>
+      <p style="text-align:center;margin-top:14px;font-size:13px;color:var(--text-m)">
+        Next puzzle in <b id="modal-cd" style="color:var(--pri)">${untilMidnight()}</b>
+      </p>
+      <div class="mbts">
+        <button class="mbs" id="m-share-all">Share All 📋</button>
+        <button class="mbp" id="m-done">Done ✓</button>
+      </div>
+      <div class="sec">Want more? <a class="lnk" href="${playUrl()}" target="_blank" rel="noopener">Get unlimited Practice on Google Play</a></div>
+      ${supportBlock()}`;
+    document.getElementById('m-done').onclick = () => renderModal('hide');
+    document.getElementById('m-share-all').onclick = () => shareOut(shareAll(), document.getElementById('m-share-all'));
+    wireSupport();
+  }
+
+  if (type === 'practice') {
+    const label = data.diff[0].toUpperCase() + data.diff.slice(1);
+    mc.innerHTML = `${xBtn}
+      <div style="text-align:center;font-size:40px;margin-bottom:4px">🎯</div>
+      <h2>Practice ${label} Solved!</h2>
+      <p class="sub">Practice puzzles don't affect your daily streak</p>
+      <div class="stat-box">
+        <div class="stat"><span>Time</span><b>${fmtTime(data.ms)}</b></div>
+        <div class="stat"><span>Best ${label}</span><b>${fmtTime(S.best[data.diff] || data.ms)}</b></div>
+      </div>
+      ${newBestLine(data.best)}
+      <div class="mbts">
+        <button class="mbs" id="m-back">Back to daily</button>
+        <button class="mbp" id="m-next">Another ${label} →</button>
+      </div>`;
+    document.getElementById('m-back').onclick = () => { renderModal('hide'); endPractice (Android app)(); };
+    document.getElementById('m-next').onclick = () => startPractice (Android app)(data.diff);
+  }
+
+  if (type === 'info') {
+    const best = S.lon > 0 ? S.lon : '—';
+    const bestRows = ['easy', 'medium', 'hard'].map(d =>
+      `<div class="stat"><span>Best ${d[0].toUpperCase() + d.slice(1)} time</span><b>${S.best[d] > 0 ? fmtTime(S.best[d]) : '—'}</b></div>`).join('');
+    mc.innerHTML = `${xBtn}
+      <h2>How to play</h2>
+      <ol class="rules">
+        <li>Fill every blank with a number from the bank so each row and column equation is true.</li>
+        <li>Each equation is worked out <b>left to right</b> — there is no “multiply first” rule. So 2 + 3 × 4 means (2 + 3) × 4 = 20.</li>
+        <li>Every step must stay a positive whole number: no zero, no negatives, no fractions.</li>
+        <li>Tap a number, then tap a blank. Tap a filled blank to take the number back.</li>
+        <li>Three new puzzles every day — Easy, Medium and Hard. Solving any one keeps your streak alive.</li>
+        <li>Want more? Tap <b>Practice (Android app)</b> for unlimited extra puzzles. They never affect your streak.</li>
+      </ol>
+      <div class="stat-box">
+        <div class="stat"><span>Current streak</span><b>${S.streak > 0 ? '🔥 ' + S.streak + ' day' + (S.streak !== 1 ? 's' : '') : '—'}</b></div>
+        <div class="stat"><span>Longest streak</span><b>${best}</b></div>
+        ${bestRows}
+      </div>
+      ${supportBlock()}
+      ${S.privacyOptions ? '<div class="sec"><button id="m-privacy" class="lnk">Privacy choices (ads)</button></div>' : ''}
+      <p class="fine"><a href="${CFG.PRIVACY_URL}" target="_blank" rel="noopener noreferrer">Privacy policy</a> · ${CFG.NAME} v${CFG.VERSION}</p>`;
+    wireSupport();
+    document.getElementById('m-privacy')?.addEventListener('click', () => { _call('AdMob', 'showPrivacyOptionsForm'); });
+  }
+}
+
+// ============================================================
+// === NATIVE BRIDGE HELPERS — every plugin call is optional and can never throw
+// ============================================================
+// window.Capacitor.Plugins.X exists only if the bridge bundle (vendor.js) registered it, so look it up at call time.
+const _isNative = () => { try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch (_) { return false; } };
+const _plug = name => { try { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) || null; } catch (_) { return null; } };
+async function _call(name, method, arg) {
+  try {
+    const p = _plug(name);
+    if (!p || typeof p[method] !== 'function') return null;
+    const r = await p[method](arg);
+    return r === undefined ? {} : r;
+  } catch (_) { return null; }
+}
+function _listen(name, evt, fn) {
+  try {
+    const p = _plug(name);
+    const h = p && typeof p.addListener === 'function' ? p.addListener(evt, fn) : null;
+    if (h && typeof h.catch === 'function') h.catch(() => {});
+  } catch (_) {}
+}
+
+// ============================================================
+// === MONETIZATION  (one small banner — never interstitial/rewarded)
+// ============================================================
+// Reserve the banner's real height (reported by the SDK) so the page never sits under it;
+// +8 px keeps the Undo button clear of accidental ad taps.
+function setAdHeight(px) {
+  const v = Math.max(0, Math.round(+px || 0));
+  document.documentElement.style.setProperty('--ad-h', v ? `${v + 8}px` : '0px');
+}
+
+// Google UMP consent (required for EEA / UK / Switzerland). Runs at launch; ads wait for it.
+let _consentP = null, _consentTries = 0;
+function initConsent() {
+  if (S.consentOk) return Promise.resolve(true);
+  if (_consentP) return _consentP;
+  if (_consentTries >= 3) return Promise.resolve(false);
+  _consentTries++;
+  _consentP = (async () => {
+    try {
+      const AdMob = _plug('AdMob');
+      if (!AdMob) return false;
+      const opts = {};
+      if (CFG.CONSENT_DEBUG === 'EEA') { opts.debugGeography = 1; opts.testDeviceIdentifiers = CFG.TEST_DEVICE_IDS; }
+      let info = await AdMob.requestConsentInfo(opts);
+      if (info && info.isConsentFormAvailable && info.status === 'REQUIRED') info = await AdMob.showConsentForm();
+      S.privacyOptions = !!(info && info.privacyOptionsRequirementStatus === 'REQUIRED');
+      S.consentOk = !!(info && info.canRequestAds);
+      return S.consentOk;
+    } catch (_) { return false; }
+    finally { _consentP = null; }
+  })();
+  return _consentP;
+}
+
+// loadAd — called on every number placed; does real work once (never on app open).
+let _adTries = 0, _adInit = false;
+async function loadAd() {
+  if (S.adLoaded || S.adRemoved || S.adBusy) return;
+  if (!_isNative()) { return; }   // browser/PWA preview only
+  if (_adTries >= 5) return;
+  S.adBusy = true; _adTries++;
+  try {
+    if (!(await initConsent())) return;          // consent unknown / declined / offline: no ad request, try again later
+    if (S.adRemoved) return;
+    const AdMob = _plug('AdMob');
+    if (!AdMob) return;
+    if (!_adInit) { await AdMob.initialize({ maxAdContentRating: 'General' }); _adInit = true; }
+    // Enum values are plain strings in the plugin (BannerAdSize / BannerAdPosition are NOT on Capacitor.Plugins)
+    await AdMob.showBanner({ adId: CFG.AD_UNIT, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', isTesting: false });
+    S.adLoaded = true;
+    setAdHeight(S.adH !== undefined ? S.adH : 50);   // bannerAdSizeChanged refines this
+  } catch (_) { setAdHeight(0); }                  // never a fake ad slot, never a blank gap
+  finally { S.adBusy = false; }
+}
+
+// Browser/PWA preview slot only — never shown inside the native app
+function _showWebBanner() {
+  const b = document.getElementById('ad-banner');
+  if (b) b.classList.remove('hide');
+  setAdHeight(50);
+}
+
+// TEMPORARY hiding under a full-screen modal. Pair with resumeBannerAfterModal().
+async function hideBannerForModal() {
+  if (!S.adLoaded || S.adRemoved) return;
+  if (_isNative()) { await _call('AdMob', 'hideBanner'); }
+  else { const b = document.getElementById('ad-banner'); if (b) { b.dataset.mh = '1'; b.classList.add('hide'); } }
+}
+
+async function resumeBannerAfterModal() {
+  if (!S.adLoaded || S.adRemoved) return;
+  if (_isNative()) { await _call('AdMob', 'resumeBanner'); }
+  else { const b = document.getElementById('ad-banner'); if (b?.dataset.mh) { delete b.dataset.mh; b.classList.remove('hide'); } }
+}
+
+// PERMANENT removal — only called after a confirmed purchase receipt.
+async function removeAds() {
+  S.adRemoved = true;
+  if (_isNative()) { await _call('AdMob', 'removeBanner'); }
+  else { const b = document.getElementById('ad-banner'); if (b) b.classList.add('hide'); }
+  setAdHeight(0);
+  try { LocalStore.setItem(CFG.SK.PRO, '1'); } catch (_) {}
+}
+
+// Restore pro/supporter state across sessions
+function loadProState() {
+  try { if (LocalStore.getItem(CFG.SK.PRO) === '1') S.adRemoved = true; } catch (_) {}
+}
+
+// ============================================================
+// === IAP ENGINE  (capacitor-plugin-cdv-purchase, non-consumable)
+// ============================================================
+// window.CdvPurchase comes from vendor.js (bundled from the plugin's dist/index.js). It is absent in the
+// browser build, and may arrive a moment after this script on device, so initialisation retries briefly.
+let _store = null, _iapTries = 0;
+
+function initIAP() {
+  if (!CFG.IAP_ENABLED || _store) return;
+  if (typeof window.CdvPurchase === 'undefined') {
+    if (_isNative() && ++_iapTries <= 24) setTimeout(initIAP, 250);     // wait up to ~6 s for the bundle
+    return;
+  }
+  try {
+    const { store, ProductType, Platform } = window.CdvPurchase;
+    _store = store;
+    store.register([{ id: CFG.IAP_SKU, type: ProductType.NON_CONSUMABLE, platform: Platform.GOOGLE_PLAY }]);
+    store.when()
+      .approved(t => t.finish())
+      .receiptUpdated(() => {
+        if (store.owned(CFG.IAP_SKU)) {
+          removeAds();
+          _hideSupporterLink();
+          showToast(`Thank you for supporting ${CFG.NAME}! ♥`);
+        }
+      });
+    Promise.resolve(store.initialize([Platform.GOOGLE_PLAY])).catch(e => console.warn('IAP init:', e));
+  } catch (e) { _store = null; console.warn('IAP setup failed:', e); }
+}
+
+// Localised price straight from Google Play (never hard-coded)
+function supporterPrice() {
+  try {
+    const p = _store && _store.get(CFG.IAP_SKU, window.CdvPurchase.Platform.GOOGLE_PLAY);
+    const ph = p && p.getOffer && p.getOffer() && p.getOffer().pricingPhases && p.getOffer().pricingPhases[0];
+    return (ph && ph.price) ? String(ph.price) : '';
+  } catch (_) { return ''; }
+}
+
+// order() / restorePurchases() RESOLVE with an error object instead of rejecting — inspect the result.
+function _iapError(err) {
+  if (!err || !err.isError) return null;
+  const cancelled = window.CdvPurchase && window.CdvPurchase.ErrorCode && err.code === window.CdvPurchase.ErrorCode.PAYMENT_CANCELLED;
+  return cancelled ? 'cancelled' : (err.message || 'error');
+}
+
+async function purchaseSupporter() {
+  if (!CFG.IAP_ENABLED) return;
+  if (!_store) {
+    if (_isNative()) { showToast('Purchases aren’t available right now. Please try again later.'); return; }
+    removeAds(); _hideSupporterLink(); return;      // browser preview only: no billing exists
+  }
+  const product = _store.get(CFG.IAP_SKU, window.CdvPurchase.Platform.GOOGLE_PLAY);
+  if (!product) { showToast('Purchase unavailable. Check your connection.'); return; }
+  const offer = product.getOffer();
+  if (!offer) { showToast('No offer available. Try again later.'); return; }
+  try {
+    const err = _iapError(await offer.order());
+    if (err && err !== 'cancelled') showToast('Purchase failed. Please try again.');
+    // do NOT call removeAds() here — wait for receiptUpdated() to confirm
+  } catch (e) {
+    if (!String(e?.message ?? e).toLowerCase().includes('cancel')) showToast('Purchase failed. Please try again.');
+  }
+}
+
+async function restorePurchases() {
+  if (!_store) { showToast('Nothing to restore on this device.'); return; }
+  try {
+    const err = _iapError(await _store.restorePurchases());
+    showToast(err ? 'Could not restore. Try again later.' : 'Purchases restored.');
+  } catch (_) { showToast('Could not restore. Try again later.'); }
+}
+
+function _hideSupporterLink() {
+  const w = document.getElementById('m-support-wrap');
+  if (w) w.hidden = true;
+}
+
+// Brief non-blocking toast — used by IAP feedback and any other short messages
+function showToast(msg, ms = 2800) {
+  let t = document.getElementById('_toast');
+  if (!t) {
+    t = document.createElement('div'); t.id = '_toast';
+    t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite');
+    t.style.cssText = 'position:fixed;bottom:calc(70px + var(--ad-h,0px));left:50%;transform:translateX(-50%);' +
+      'background:rgba(0,0,0,.82);color:#fff;padding:9px 18px;border-radius:20px;max-width:88%;text-align:center;' +
+      'font-size:13px;font-weight:600;z-index:9999;pointer-events:none;transition:opacity .25s';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg; t.style.opacity = '1';
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => { t.style.opacity = '0'; }, ms);
+}
+
+// ============================================================
+// === NATIVE LIFECYCLE (Android back button, resume, banner size, consent)
+// ============================================================
+function initNative() {
+  if (!_isNative()) return;
+  // Back button: close modal → close tutorial → only then leave the app (WebView history stack is empty)
+  _listen('App', 'backButton', () => {
+    if (!document.getElementById('modal').classList.contains('hide')) { renderModal('hide'); return; }
+    if (TUT.active) { tutEnd(); return; }
+    if (S.prac) { endPractice(); return; }
+    _call('App', 'exitApp');
+  });
+  _listen('App', 'appStateChange', st => { if (st && st.isActive === false) saveDay(); else checkRollover(); });
+  _listen('AdMob', 'bannerAdSizeChanged', info => {
+    if (info && typeof info.height === 'number') { S.adH = info.height; if (S.adLoaded && !S.adRemoved) setAdHeight(S.adH); }
+  });
+  _listen('AdMob', 'bannerAdFailedToLoad', () => { S.adH = 0; setAdHeight(0); });
+  initConsent();                                  // consent form (if required) appears at launch, before any ad request
+}
+
+// ============================================================
+// === INPUT
+// ============================================================
+function handleBank(i) {
+  const p = S.p[S.cur];
+  if (p.used[i]) return;
+  S.sel = (S.sel === i) ? null : i;
+  vib(8);
+  tutOnBankTap(i);          // tutorial hook — no-op when tutorial inactive
+  renderBank(); renderGrid();
+}
+
+function handleCell(r, c) {
+  const d = S.cur, p = S.p[d];
+  if (p.solved) return;
+  const cell = p.grid[r]?.[c];
+  if (!cell || cell.t !== 'n' || !cell.b) return;
+
+  if (S.sel !== null) {
+    // === PLACE (or REPLACE) ===
+    const bi = S.sel, num = p.bank[bi];
+    const prevValid = getValid(d);
+    // fa: true = first & only attempt so far; false = corrected at least once; null = untouched
+    const isReplace = cell.u !== null;
+    p.hist.push({ r, c, prevU: cell.u, prevBi: cell.bi, prevFa: cell.fa ?? null, bi });
+    if (isReplace && cell.bi !== -1) p.used[cell.bi] = false;
+    cell.u = num; cell.bi = bi; p.used[bi] = true;
+    cell.fa = isReplace ? false : true;    // replaced = corrected; fresh fill = first attempt
+    S.sel = null;
+    if (!p.started) { p.started = true; p.running = true; }
+    loadAd();                              // ← first number placed (never on open); no-op once loaded
+    SFX.place(); vib(12);
+    renderGrid(); renderBank();
+    animBounce(r, c);                                         // ← Tier 1: placement pop
+
+    if (isSolved(d)) {
+      p.solved = true; p.running = false;
+      const bestRes = recordBest(d, p.timerMs);
+      if (!S.prac) updateStreak();            // practice puzzles never touch the daily streak
+      renderHUD(); saveDay();
+      SFX.puzzleDone(); vib([50, 30, 80]);
+      animBloom(d);                                           // ← Tier 3: solved bloom
+      launchParticles(28, false);                             // ← small particle burst
+      setTimeout(() => {
+        if (S.prac) {
+          renderModal('practice', { diff: d, ms: p.timerMs, best: bestRes });
+        } else if (allDone()) {
+          SFX.allDone(); launchParticles(90, true);           // ← Tier 3: full confetti
+          renderModal('alldone');
+        } else {
+          renderModal('solved', { diff: d, ms: p.timerMs, best: bestRes });
+        }
+      }, 450);
+    } else {
+      saveDay();
+      // Detect which equations newly balanced and animate their wave
+      const newValid = getValid(d);
+      const nr = [...newValid.rows].filter(x => !prevValid.rows.has(x));
+      const nc = [...newValid.cols].filter(x => !prevValid.cols.has(x));
+      if (nr.length || nc.length) {
+        SFX.equationOk(); vib([20, 15, 20]);
+        animWave(d, nr, nc);                                  // ← Tier 2: ripple wave
+      }
+      tutOnCellPlace(r, c, nr.length > 0 || nc.length > 0);  // tutorial hook
+    }
+  } else {
+    // === REMOVE (tap filled cell with no bank selection) ===
+    if (cell.u !== null) {
+      p.hist.push({ r, c, prevU: cell.u, prevBi: cell.bi, prevFa: cell.fa ?? null, bi: -1 });
+      if (cell.bi !== -1) p.used[cell.bi] = false;
+      cell.u = null; cell.bi = -1; cell.fa = null;
+      vib(6); saveDay(); renderGrid(); renderBank();
+    }
+  }
+}
+
+document.getElementById('btn-undo').onclick = () => {
+  const p = S.p[S.cur];
+  if (p.solved || !p.hist.length) return;          // a solved puzzle is final — undo would corrupt it
+  const { r, c, prevU, prevBi, prevFa, bi } = p.hist.pop();
+  const cell = p.grid[r][c];
+  if (bi !== -1) p.used[bi] = false;
+  cell.u = prevU; cell.bi = prevBi; cell.fa = prevFa ?? null;
+  if (prevBi !== -1) p.used[prevBi] = true;
+  S.sel = null; vib(10);
+  saveDay(); renderGrid(); renderBank();
+};
+
+// Dark mode also tells the system bars which icon colour to use (edge-to-edge on Android 15+)
+function applyTheme() {
+  document.body.classList.toggle('dark', S.dark);
+  _call('SystemBars', 'setStyle', { style: S.dark ? 'DARK' : 'LIGHT' });
+}
+document.getElementById('btn-dark').onclick = () => {
+  S.dark = !S.dark;
+  applyTheme();
+  try { LocalStore.setItem(CFG.SK.DARK, S.dark); } catch (_) {}
+};
+document.getElementById('btn-info').onclick = () => renderModal('info');
+
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  if (TUT.active) tutEnd();   // switching tabs exits tutorial gracefully
+  if (S.prac && S.prac.diff !== t.dataset.diff) endPractice();   // another tab = back to the daily puzzles
+  S.cur = t.dataset.diff; S.sel = null;
+  renderHUD(); renderGrid(); renderBank();
+  // Medium/Hard chain several operators: tell the player ONCE that they are worked left to right
+  if (S.cur !== 'easy' && LocalStore.getItem(CFG.SK.TIP) !== '1') {
+    LocalStore.setItem(CFG.SK.TIP, '1');
+    showToast('Tip: each equation is worked left to right. Tap ? for the rules.', 5200);
+  }
+});
+
+window.addEventListener('resize', () => renderGrid());
+
+// ============================================================
+// === LOOP
+// ============================================================
+function loop(ts) {
+  let delta = _rafTs ? ts - _rafTs : 0;
+  _rafTs = ts;
+  if (delta < 0 || delta > 1000) delta = 0;        // back from the background / clock jump: never bill that time
+  if (ts - _dayChk > 1000) { _dayChk = ts; checkRollover(); }
+  const p = S.p[S.cur];
+  if (p.running) p.timerMs += delta;
+
+  const timerEl = document.getElementById('timer-el');
+  if (allDone() && !S.prac) {
+    timerEl.textContent = `⏰ ${untilMidnight()}`;
+  } else if (p.started) {
+    timerEl.textContent = `⏱ ${fmtTime(p.timerMs)}`;
+  } else {
+    timerEl.textContent = '⏱ —:——';
+  }
+
+  // Keep live countdown in the all-done modal
+  const cd = document.getElementById('modal-cd');
+  if (cd) cd.textContent = untilMidnight();
+
+  requestAnimationFrame(loop);
+}
+
+// ============================================================
+// === DAILY STATE — today's puzzles + progress survive app kills; a new local day starts clean
+// ============================================================
+function loadDay() {
+  S.day = today(); S.sel = null;
+  ['easy', 'medium', 'hard'].forEach(d => {
+    S.p[d] = mkSlot();
+    const res = genPuzzle(d, dailySeed(d));
+    if (res) { S.p[d].grid = res.grid; S.p[d].sol = res.sol; S.p[d].bank = res.bank; S.p[d].used = res.used; }
+  });
+  restoreDay();
+}
+
+// Validate everything before touching state; ignore the saved day entirely if anything looks wrong.
+function restoreDay() {
+  try {
+    const raw = LocalStore.getItem(CFG.SK.DAY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || saved.v !== CFG.SCHEMA || saved.day !== S.day || !saved.p) return;   // (future: migrate older v here)
+    for (const diff of ['easy', 'medium', 'hard']) {
+      if (diff === 'hard' && saved.hg !== CFG.HARD_GEN) continue;   // saved under an older Hard generator: that puzzle no longer exists
+      const src = saved.p[diff], p = S.p[diff];
+      if (!src || !p.grid.length || !Array.isArray(src.f)) continue;
+      const seenCell = new Set(), seenBank = new Set(); let ok = true;
+      for (const f of src.f) {
+        if (!Array.isArray(f) || f.length < 3) { ok = false; break; }
+        const [r, c, bi] = f;
+        const cell = Number.isInteger(r) && Number.isInteger(c) ? p.grid[r]?.[c] : null;
+        if (!cell || cell.t !== 'n' || !cell.b || !Number.isInteger(bi) || bi < 0 || bi >= p.bank.length ||
+            seenCell.has(r + ',' + c) || seenBank.has(bi)) { ok = false; break; }
+        seenCell.add(r + ',' + c); seenBank.add(bi);
+      }
+      if (!ok) continue;
+      for (const [r, c, bi, fa] of src.f) {
+        const cell = p.grid[r][c];
+        cell.u = p.bank[bi]; cell.bi = bi; cell.fa = fa === false ? false : true; p.used[bi] = true;
+      }
+      p.timerMs = (Number.isFinite(src.t) && src.t >= 0) ? Math.min(src.t, 86400000) : 0;
+      p.started = src.f.length > 0 || p.timerMs > 0 || src.st === 1;
+      p.solved = isSolved(diff);                 // derived from the grid — a stored flag is never trusted
+      p.running = p.started && !p.solved;
+    }
+  } catch (_) {}
+}
+
+function saveDay() {
+  try {
+    const out = { v: CFG.SCHEMA, day: S.day, hg: CFG.HARD_GEN, p: {} };
+    for (const d of ['easy', 'medium', 'hard']) {
+      const p = slotOf(d), f = [];          // while practicing, the daily slot is the parked one
+      p.grid.forEach((row, r) => row.forEach((cell, c) => {
+        if (cell.t === 'n' && cell.b && cell.u !== null) f.push([r, c, cell.bi, cell.fa === false ? false : true]);
+      }));
+      out.p[d] = { f, s: p.solved ? 1 : 0, t: Math.round(p.timerMs), st: p.started ? 1 : 0 };
+    }
+    LocalStore.setItem(CFG.SK.DAY, JSON.stringify(out));
+  } catch (_) {}
+}
+
+// Called every second, on resume and on visibility change: swap in the new day's puzzles at local midnight.
+function checkRollover() {
+  const td = today();
+  if (!S.day || td === S.day) return;
+  if (TUT.active) tutEnd();
+  S.prac = null;                                  // a new day replaces every slot, including a parked daily one
+  if (!document.getElementById('modal').classList.contains('hide')) renderModal('hide');
+  loadStreak();                                   // a missed day ends the streak
+  loadDay();
+  renderHUD(); renderGrid(); renderBank();
+  showToast('A new day — new puzzles are ready');
+}
+
+// ============================================================
+// === STREAK  (local calendar days; a clock set backwards never hurts the streak)
+// ============================================================
+const _isDayKey = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+function loadStreak() {
+  try {
+    const raw = LocalStore.getItem(CFG.SK.STK);
+    if (raw) { const d = JSON.parse(raw); S.streak = d.c || 0; S.lon = d.l || 0; }
+    const lp = LocalStore.getItem(CFG.SK.LP), td = today();
+    if (_isDayKey(lp) && lp < td && lp !== addDays(td, -1)) { S.streak = 0; saveStreak(); }   // real gap → reset
+  } catch (_) {}
+}
+
+function updateStreak() {
+  try {
+    const td = today(), lp = LocalStore.getItem(CFG.SK.LP);
+    if (_isDayKey(lp) && lp >= td) return;       // already counted today (or the clock was moved back)
+    S.streak = (_isDayKey(lp) && lp === addDays(td, -1)) ? S.streak + 1 : 1;
+    S.lon = Math.max(S.streak, S.lon);
+    LocalStore.setItem(CFG.SK.LP, td);
+    saveStreak();
+  } catch (_) {}
+}
+
+function saveStreak() {
+  try { LocalStore.setItem(CFG.SK.STK, JSON.stringify({ c: S.streak, l: S.lon })); } catch (_) {}
+}
+
+
+// ============================================================
+// === BEST TIMES + PRACTICE MODE
+// ============================================================
+function loadBest() {
+  try {
+    const raw = LocalStore.getItem(CFG.SK.BEST);
+    if (!raw) return;
+    const b = JSON.parse(raw);
+    for (const d of ['easy', 'medium', 'hard']) {
+      const v = b && b[d];
+      S.best[d] = (Number.isFinite(v) && v > 0 && v < 86400000) ? Math.round(v) : 0;
+    }
+  } catch (_) {}
+}
+function saveBest() { try { LocalStore.setItem(CFG.SK.BEST, JSON.stringify(S.best)); } catch (_) {} }
+
+// Called on every solve (daily or practice). isNew = beat an earlier time; prev = that earlier time (0 on the first solve).
+function recordBest(diff, ms) {
+  const prev = S.best[diff] || 0;
+  if (!(ms > 0)) return { isNew: false, prev };
+  if (prev > 0 && ms >= prev) return { isNew: false, prev };
+  S.best[diff] = Math.round(ms); saveBest();
+  return { isNew: true, prev };
+}
+
+let _pracN = 0;
+// Park today's slot for this difficulty and put a fresh random puzzle in its place. Nothing here is saved.
+function startPractice(diff, seed) {
+  if (!['easy', 'medium', 'hard'].includes(diff)) diff = S.cur;
+  if (TUT.active) tutEnd();
+  const res = genPuzzle(diff, seed || `practice-${Date.now().toString(36)}-${++_pracN}`);
+  if (!res) { showToast('Could not make a practice puzzle. Try again.'); return; }
+  if (S.prac) endPractice(true);                   // restore the parked daily slot first
+  const slot = mkSlot();
+  slot.grid = res.grid; slot.sol = res.sol; slot.bank = res.bank; slot.used = res.used;
+  S.prac = { diff, daily: S.p[diff] };
+  S.p[diff] = slot; S.cur = diff; S.sel = null;
+  if (!document.getElementById('modal').classList.contains('hide')) renderModal('hide');
+  renderHUD(); renderGrid(); renderBank();
+}
+function endPractice(quiet) {
+  if (!S.prac) return;
+  S.p[S.prac.diff] = S.prac.daily; S.prac = null; S.sel = null;
+  if (!quiet) { renderHUD(); renderGrid(); renderBank(); }
+}
+document.getElementById('btn-prac').onclick = () => { if (S.prac) endPractice(); else startPractice(S.cur); };
+
+// ============================================================
+// === STORAGE ABSTRACTION
+// ============================================================
+// Reads are synchronous (in-memory cache). Writes go to the cache, then to localStorage
+// (Android + web) or to Capacitor Preferences (iOS only). preloadStorage() seeds the cache at launch.
+const _sc = {};  // synchronous in-memory cache
+const _usePrefs = () => { try { return _isNative() && window.Capacitor.getPlatform() === 'ios' && !!_plug('Preferences'); } catch (_) { return false; } };
+
+const LocalStore = {
+  getItem(key) { return _sc[key] !== undefined ? _sc[key] : null; },
+  setItem(key, value) {
+    const v = String(value);
+    _sc[key] = v;
+    if (_usePrefs()) { _call('Preferences', 'set', { key, value: v }); }
+    else { try { window.localStorage.setItem(key, v); } catch (_) {} }
+  },
+};
+
+async function preloadStorage() {
+  const keys = Object.values(CFG.SK);
+  if (_usePrefs()) {
+    for (const key of keys) {
+      try { const r = await _call('Preferences', 'get', { key }); if (r && r.value !== null && r.value !== undefined) _sc[key] = r.value; } catch (_) {}
+    }
+  } else {
+    for (const key of keys) {
+      try { const val = window.localStorage.getItem(key); if (val !== null) _sc[key] = val; } catch (_) {}
+    }
+  }
+}
+
+// ============================================================
+// === INIT
+// ============================================================
+async function init() {
+  try { await preloadStorage(); } catch (_) {}   // seed the in-memory storage cache before any reads
+
+  if (LocalStore.getItem(CFG.SK.DARK) === 'true') S.dark = true;
+  applyTheme();
+  if (LocalStore.getItem(CFG.SK.FIRST) === '1') S.settings.firstPlay = false;
+  loadProState();
+  loadStreak();
+  loadBest();
+  loadDay();
+  document.title = CFG.NAME;
+  document.getElementById('hud-title').textContent = CFG.NAME;
+
+  renderHUD();
+
+  const doRender = () => requestAnimationFrame(ts => {
+    _rafTs = ts;
+    renderGrid();
+    renderBank();
+    if (S.settings.firstPlay) requestAnimationFrame(tutStart);
+    requestAnimationFrame(loop);
+  });
+  (document.fonts?.ready ?? Promise.resolve()).then(doRender);
+
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(() => {
+      renderGrid();
+      if (TUT.active) {
+        if (TUT.phase === 1) setTimeout(tutPointBank, 60);
+        if (TUT.phase === 2) setTimeout(tutPointCell, 60);
+      }
+    }).observe(document.getElementById('grid-wrap'));
+  }
+
+  // Service worker: browser/PWA build only. Inside the native app the assets ship in the APK, and a
+  // cache-first worker could keep serving an old index.html after an update.
+  if ('serviceWorker' in navigator && !_isNative()) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  // Save on the way out; check the date on the way back in
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') saveDay(); else checkRollover();
+  });
+  window.addEventListener('pagehide', saveDay);
+
+  initNative();   // back button, resume, banner size, consent — all optional, none can throw
+  initIAP();      // no-op in the browser build; retries briefly if vendor.js is still loading
+}
+
+window.addEventListener('unhandledrejection', e => { try { console.warn('unhandled rejection:', e && e.reason); } catch (_) {} });
+window.S = S; window.CFG = CFG; window.TUT = TUT;   // test hooks (const bindings are not window properties)
+init().catch(e => { try { console.error('init failed:', e); } catch (_) {} });
+</script>
+
+<!-- Ad banner — fixed bottom, outside #app to avoid flex disruption.
+     On native: AdMob SDK draws its own overlay; this div is the layout spacer + browser fallback.
+     Set CFG.AD_UNIT to your real production banner unit ID before submitting to stores. -->
+<div id="ad-banner" class="hide">
+  <div id="ad-inner">
+    <span id="ad-lbl">Advertisement</span>
+  </div>
+</div>
+</body>
+</html>
