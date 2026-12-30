@@ -1310,8 +1310,8 @@ function renderModal(type, data = {}) {
         <button class="mbs" id="m-back">Back to daily</button>
         <button class="mbp" id="m-next">Another ${label} →</button>
       </div>`;
-    document.getElementById('m-back').onclick = () => { renderModal('hide'); endPractice (Android app)(); };
-    document.getElementById('m-next').onclick = () => startPractice (Android app)(data.diff);
+    document.getElementById('m-back').onclick = () => { renderModal('hide'); endPractice(); };
+    document.getElementById('m-next').onclick = () => startPractice(data.diff);
   }
 
   if (type === 'info') {
