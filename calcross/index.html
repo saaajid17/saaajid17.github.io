@@ -368,7 +368,7 @@ button:focus-visible, .bt:focus-visible, .cell[role="button"]:focus-visible, .ln
 /* Must be last — jsdom resolves by source order, specificity alone isn't enough */
 [hidden]{display:none!important;}
 #btn-prac{display:none!important}
-#btn-play{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:2px solid var(--pri);border-radius:12px;color:var(--pri);font-weight:700;font-size:14px;text-decoration:none}
+#btn-play{white-space:nowrap;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:2px solid var(--pri);border-radius:12px;color:var(--pri);font-weight:700;font-size:14px;text-decoration:none}
 </style>
 </head>
 <body>
@@ -406,6 +406,7 @@ button:focus-visible, .bt:focus-visible, .cell[role="button"]:focus-visible, .ln
     <button id="btn-undo" aria-label="Undo last move">↩ Undo</button>
     <button id="btn-prac" aria-label="Practice mode: unlimited extra puzzles">🎯 Practice</button>
     <a id="btn-play" href="https://play.google.com/store/apps/details?id=app.mathcrossword.daily" target="_blank" rel="noopener">▶ Android app</a>
+    <a href="https://relaydle.com/" target="_blank" rel="noopener" style="margin-left:auto;align-self:center;font-size:11px;color:inherit;opacity:.7">relaydle</a>
   </div>
 
   <!-- Tutorial spotlight — only rendered on first play, never again -->
@@ -1954,5 +1955,6 @@ init().catch(e => { try { console.error('init failed:', e); } catch (_) {} });
     <span id="ad-lbl">Advertisement</span>
   </div>
 </div>
+<script data-goatcounter="https://sajis.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>
